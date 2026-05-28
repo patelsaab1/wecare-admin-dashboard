@@ -1,64 +1,83 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { LogOut } from 'lucide-react';
-import { getActivityHistory, getAuthMe } from '@shared/api.js';
-import { clearSession, getAccessToken } from '@shared/authStorage.js';
+import { Link, useNavigate } from 'react-router-dom';
+import { getActivityHistory, getAdminOverview } from '@shared/api.js';
+import { getAccessToken } from '@shared/authStorage.js';
+import { Alert } from '@shared/components/ui/alert.jsx';
 import { Button } from '@shared/components/ui/button.jsx';
 import { Card, CardContent, CardHeader, CardTitle } from '@shared/components/ui/card.jsx';
+import AdminLayout from '../components/AdminLayout.jsx';
+import { handleAdminApiError } from '../lib/adminApi.js';
 
 export default function DashboardPage() {
   const navigate = useNavigate();
   const token = getAccessToken();
-  const [user, setUser] = useState(null);
+  const [overview, setOverview] = useState(null);
   const [activity, setActivity] = useState([]);
+  const [error, setError] = useState('');
 
   useEffect(() => {
-    getAuthMe(token).then((res) => setUser(res.data)).catch(() => {});
-    getActivityHistory(token, { limit: 30 })
-      .then((res) => setActivity(res.data || []))
-      .catch(() => {});
-  }, [token]);
-
-  function logout() {
-    clearSession();
-    navigate('/login');
-  }
+    Promise.all([
+      getAdminOverview(token),
+      getActivityHistory(token, { limit: 25 }),
+    ])
+      .then(([ov, act]) => {
+        setOverview(ov.data);
+        setActivity(act.data || []);
+      })
+      .catch((err) => setError(handleAdminApiError(err, navigate)));
+  }, [token, navigate]);
 
   return (
-    <div className="flex min-h-screen flex-col bg-background">
-      <header className="flex items-center justify-between border-b bg-card px-6 py-4">
-        <span className="text-lg font-bold text-primary">WeCare Admin</span>
-        <Button type="button" variant="secondary" size="sm" onClick={logout}>
-          <LogOut className="mr-2 h-4 w-4" />
-          Logout
-        </Button>
-      </header>
-      <main className="mx-auto w-full max-w-5xl flex-1 p-6">
-        <h1 className="text-2xl font-bold">Operations dashboard</h1>
-        <p className="mt-1 text-muted-foreground">
-          Logged in as {user?.phone}. Nurse verification and bookings — Phase 1.
-        </p>
-        <div className="mt-8 grid gap-4 sm:grid-cols-3">
-          {[
-            { label: 'Pending verifications', value: '—' },
-            { label: 'Active bookings', value: '—' },
-            { label: 'Disputes', value: '—' },
-          ].map((stat) => (
-            <Card key={stat.label}>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium text-muted-foreground">{stat.label}</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-2xl font-bold text-primary">{stat.value}</p>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-        <Card className="mt-8">
-          <CardHeader>
-            <CardTitle>Platform activity</CardTitle>
-          </CardHeader>
-          <CardContent>
+    <AdminLayout title="Operations">
+      {error && (
+        <Alert variant="destructive" className="mb-4">
+          {error}
+        </Alert>
+      )}
+
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3">
+        {[
+          { label: 'Pending verification', value: overview?.pendingVerifications ?? '—' },
+          { label: 'Verified nurses', value: overview?.verifiedNurses ?? '—' },
+          { label: 'Nurses online', value: overview?.nursesOnline ?? '—' },
+          { label: 'Total patients', value: overview?.totalPatients ?? '—' },
+          { label: 'Activity (24h)', value: overview?.activityLast24h ?? '—' },
+          { label: 'Active bookings', value: overview?.activeBookings ?? '—' },
+        ].map((stat) => (
+          <Card key={stat.label}>
+            <CardHeader className="pb-1 pt-4">
+              <CardTitle className="text-xs font-medium text-muted-foreground">
+                {stat.label}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="pb-4">
+              <p className="text-2xl font-bold text-primary">{stat.value}</p>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+
+      {(overview?.pendingVerifications ?? 0) > 0 && (
+        <Card className="mb-6 border-amber-200 bg-amber-50">
+          <CardContent className="flex items-center justify-between gap-4 pt-6">
+            <p className="text-sm font-medium">
+              {overview.pendingVerifications} nurse(s) waiting for approval
+            </p>
+            <Button type="button" asChild>
+              <Link to="/nurses">Review now</Link>
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Platform activity</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {activity.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No activity yet.</p>
+          ) : (
             <ul className="divide-y">
               {activity.map((item) => (
                 <li key={item.id} className="py-3 text-sm">
@@ -70,9 +89,9 @@ export default function DashboardPage() {
                 </li>
               ))}
             </ul>
-          </CardContent>
-        </Card>
-      </main>
-    </div>
+          )}
+        </CardContent>
+      </Card>
+    </AdminLayout>
   );
 }

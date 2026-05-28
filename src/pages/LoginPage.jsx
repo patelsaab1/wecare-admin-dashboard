@@ -1,11 +1,18 @@
-import { useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
 import LoginForm from '@shared/LoginForm.jsx';
+import { getAccessToken, getStoredUser } from '@shared/authStorage.js';
 
 export default function LoginPage() {
   const navigate = useNavigate();
+  const token = getAccessToken();
+  const user = getStoredUser();
+
+  if (token && user?.role === 'admin') {
+    return <Navigate to="/dashboard" replace />;
+  }
 
   function handleSuccess(data) {
-    if (data.user.role === 'admin') navigate('/dashboard');
+    if (data.user.role === 'admin') navigate('/dashboard', { replace: true });
   }
 
   return (
